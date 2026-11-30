@@ -136,10 +136,19 @@ if reach:
     wz1 = min(max(b.ZMax for b in reach) + 1.0, z_roof - WALL)
     print("port window: x %.1f..%.1f (KiCad), z %.1f..%.1f mm" % (wx0, wx1, wz0, wz1))
 # Card edge fingers: a slot where the board crosses the wall at ENC_CUT
+# (as tall as the parts that cross that wall: with a short case the wall may
+# stand over parts, not only over bare board)
 fingers = pl.cut(clip)
+y_wall0, y_wall1 = -ycut - GAP - WALL - 0.5, -ycut + GAP + 0.5
+on_wall = [s.BoundBox for s in parts
+           if s.BoundBox.XLength < 60 and s.BoundBox.YMax > y_wall0 and s.BoundBox.YMin < y_wall1]
+sz0 = min([-0.6] + [b.ZMin - 0.5 for b in on_wall])
+sz1 = max([T + 0.6] + [b.ZMax + 0.5 for b in on_wall])
+if on_wall:
+    print("fingers slot: %d parts on the wall, z %.1f..%.1f mm" % (len(on_wall), sz0, sz1))
 for f in fingers.Faces:
     fb = f.BoundBox
-    openings.append(box(fb.XMin - 0.5, fb.XMax + 0.5, -ycut - 20, -ycut + 1, -0.6, T + 0.6))
+    openings.append(box(fb.XMin - 0.5, fb.XMax + 0.5, -ycut - 20, -ycut + 1, sz0, sz1))
 for o in openings:
     lower = lower.cut(o)
     upper = upper.cut(o)

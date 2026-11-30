@@ -46,12 +46,12 @@ viene committato in `enclosure/` dal workflow stesso.
 
 ```bash
 ./output_job.sh <versione>          # se manca images/VERA-MODULE-RBL.step
-tools/make_enclosure.sh 189         # taglio a y = 189 mm
-tools/make_enclosure.sh 189 --no-anim   # solo i gusci, senza animazione
+tools/make_enclosure.sh 164         # taglio a y = 164 mm
+tools/make_enclosure.sh 164 --no-anim   # solo i gusci, senza animazione
 ```
 
 L'argomento è la **y KiCad (mm) dove finisce l'involucro** e inizia il pettine da
-inserire nel computer: **189** per questa scheda (pettine della cartuccia ed ECI da y 190).
+inserire nel computer: **164** per questa scheda (pettine della cartuccia ed ECI da y 190; il case finisce 25 mm prima).
 
 I passi, che si possono anche lanciare a mano:
 
