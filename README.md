@@ -70,6 +70,7 @@ of two original demo games, not captures from the board**; `tools/make_demo_shot
 - [💻 Programming & Configuration](#-programming--configuration)
 - [📁 Project Structure](#-project-structure)
 - [🤝 Contributing](#-contributing)
+- [🙏 Acknowledgements](#-acknowledgements)
 - [📄 License](#-license)
 
 </div>
@@ -635,6 +636,18 @@ Vera-Module-RBL-XE/
 
 <div style="background: #ffffff; border-radius: 16px; padding: 24px; margin: 24px 0; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid #e0e0e0;">
 
+## 🙏 Acknowledgements
+
+Many thanks to **Piotr D. Kaczorowski**, author of the KiCad schematic *"Pixel Perfect" Replica of 130XE (64x4) CIO3579-001* (rev. 1.6a, October 2025). A clean, readable schematic of the Atari 130XE made it possible to check, without guessing, the reset circuit (NE555 timing, reset on key release), the signals of the ECI connector and how `HALT` is driven: see [VERA-ATARI-HW-REQUIREMENTS.md](VERA-ATARI-HW-REQUIREMENTS.md), section 3.1.
+
+A copy of the PDF is kept in this repository for reference: [`130XE-PixelPerfect_1.6a.pdf`](130XE-PixelPerfect_1.6a.pdf). It is the work of its author and is **not** covered by this project's GPL v3 license; all rights remain with him (the file states no license). If you are the author and want it credited differently or removed, please open an issue.
+
+</div>
+
+---
+
+<div style="background: #ffffff; border-radius: 16px; padding: 24px; margin: 24px 0; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid #e0e0e0;">
+
 ## 📄 License
 
 This project is licensed under the **GNU General Public License v3.0**.
@@ -747,6 +760,7 @@ giochi originali, non catture dalla scheda**; le disegna `tools/make_demo_shots.
 - [💻 Programmazione e Configurazione](#-programmazione-e-configurazione)
 - [📁 Struttura Progetto](#-struttura-progetto)
 - [🤝 Contribuire](#-contribuire)
+- [🙏 Ringraziamenti](#-ringraziamenti)
 - [📄 Licenza](#-licenza-1)
 
 </div>
@@ -1290,6 +1304,18 @@ Vera-Module-RBL-XE/
 - **Affidabilità**: Assicurare funzionamento robusto
 - **Producibilità**: Design per produzione
 - **Costo**: Bilanciare caratteristiche con convenienza
+
+</div>
+
+---
+
+<div style="background: #ffffff; border-radius: 16px; padding: 24px; margin: 24px 0; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid #e0e0e0;">
+
+## 🙏 Ringraziamenti
+
+Un grazie a **Piotr D. Kaczorowski**, autore dello schema KiCad *"Pixel Perfect" Replica of 130XE (64x4) CIO3579-001* (rev. 1.6a, ottobre 2025). Uno schema pulito e leggibile dell'Atari 130XE ha permesso di verificare, senza congetture, il circuito di reset (temporizzazione dell'NE555, reset al rilascio del tasto), i segnali del connettore ECI e come viene pilotato `HALT`: vedi [VERA-ATARI-HW-REQUIREMENTS.md](VERA-ATARI-HW-REQUIREMENTS.md), sezione 3.1.
+
+Una copia del PDF è conservata in questo repository come riferimento: [`130XE-PixelPerfect_1.6a.pdf`](130XE-PixelPerfect_1.6a.pdf). È opera del suo autore e **non** è coperta dalla licenza GPL v3 di questo progetto; tutti i diritti restano suoi (il file non dichiara alcuna licenza). Se sei l'autore e vuoi che sia citato in altro modo o rimosso, apri una issue.
 
 </div>
 
