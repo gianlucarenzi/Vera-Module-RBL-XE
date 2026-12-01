@@ -12,6 +12,13 @@ Data: 2026-10-06.
 | `VERA_ATARI_PBI` (`vera_pbi_handler.s`, `vera_common.inc`, `vera-tests/`) | cosa il software si aspetta dall'hardware |
 | `atari800/src/pbi_verax16.c`, `pbi.c` | modello di riferimento (ora allineato all'HDL) |
 | Questo repo: `PIN-MAPPING.md`, `firmware/MCU/README.md`, netlist `VERA-MODULE-RBL.net` (2026-09-01) | stato della scheda |
+| `130XE-PixelPerfect_1.6a.pdf` (in questo repo; schema KiCad della replica "Pixel Perfect" del 130XE di Piotr D. Kaczorowski, fogli 2, 9, 10) | circuito di reset, segnali dell'ECI, pilotaggio di `HALT` (§3.1) |
+| ROM `atarixl.rom` (OS XL/XE rev. 2 "BB01R2", CRC32 `1F9CD270`) disassemblata con `da65`; kernel Altirra (`Kernel/source/Shared/init.s`) | cosa fa l'OS a ogni RESET e quando cerca i dispositivi PBI (§3.1) |
+
+**Ringraziamenti.** Grazie a **Piotr D. Kaczorowski**, autore dello schema "Pixel Perfect" del 130XE
+(rev. 1.6a, ottobre 2025): uno schema pulito e leggibile ha reso possibile l'analisi del reset e
+dell'ECI in §3.1. Il PDF è tenuto nel repo come riferimento; è opera del suo autore e non è coperto
+dalla licenza GPL v3 del progetto (nel file non è dichiarata alcuna licenza).
 
 **Limiti.** I punti della sezione 2 sono ricavati dalla *netlist*: nessuna simulazione elettrica
 e nessuna misura. La netlist è del 2026-09-01 e l'ultimo commit del repo ("deleted all tracks and
@@ -360,7 +367,7 @@ l'ESP32 e la flash della VERA e per le prove a banco, con la scheda fuori dall'A
 
 | # | Requisito | Stato nel firmware attuale |
 |---|---|---|
-| 1 | Tenere l'Atari in reset fino a CONFIG_DONE della VERA | **non realizzabile**: Il 130XE pilota `RST` (ECI pin 2) direttamente con l'uscita totem-pole dell'NE555 `U19` (service manual, figura 2-1): la scheda non deve mai pilotarlo, quindi non può tenere l'Atari in reset. Prima `U16` lo pilotava push-pull (contesa con il 555); ora `RST` è solo letto su GPIO 48 (`U6` A7→B7). Se all'accensione la scheda non è pronta quando l'OS cerca i dispositivi PBI, basta premere RESET |
+| 1 | Tenere l'Atari in reset fino a CONFIG_DONE della VERA | **non realizzabile**: Il 130XE pilota `RST` (ECI pin 2) direttamente con l'uscita totem-pole dell'NE555 `U19` (service manual, figura 2-1): la scheda non deve mai pilotarlo, quindi non può tenere l'Atari in reset. Prima `U16` lo pilotava push-pull (contesa con il 555); ora `RST` è solo letto su GPIO 48 (`U6` A7→B7). Se all'accensione la scheda non è pronta quando l'OS cerca i dispositivi PBI, basta premere RESET (il tasto fa un warm start che ripete la scansione); la scansione però arriva ≈1,5 s dopo l'accensione, vedi §3.1 |
 | 2 | Il blocco vale **solo al power-on** | la sequenza è eseguita una volta: **non** deve essere rieseguita se `CDONE` scende dopo una riconfigurazione (CTRL bit 7) |
 | 3 | Ritardo dopo `CDONE` prima di avviare il loop del bus (~1 ms) | **fatto**: `delayMicroseconds(VERA_POST_CDONE_DELAY_US)`, default 1000 µs (la VERA ha un POR interno di 128 cicli di `clk25`, ~5 µs, più `reset_sync`) |
 | 4 | Non pilotare `RST` | **fatto (2026-11-12)**: nemmeno open-drain, perché forzare basso l'uscita alta del 555 è un cortocircuito; `U16` non lo pilota più |
@@ -370,6 +377,60 @@ l'ESP32 e la flash della VERA e per le prove a banco, con la scheda fuori dall'A
 Durante una riconfigurazione il bus VERA non è pilotato: le letture danno valori casuali.
 L'emulatore la simula con 100 ms di bus morto (`-verax16-config-ms`, 0 = RESET tenuto fino a
 CDONE).
+
+### 3.1 [A] Reset del 130XE e momento della scansione PBI — **analisi (2026-12-01)**
+
+Quanto tempo ha la scheda per essere pronta, e che cosa succede con il tasto RESET. I numeri sono
+**calcolati** (schema, conteggio dei cicli della ROM, simulazione RC con soglie ideali), non misurati.
+Lo schema è quello della replica "Pixel Perfect" (rev. 1.6a): sul 130XE originale vanno controllati
+i valori reali (service manual, fig. 2-1). La ROM analizzata è la rev. 2 (`BB01R2`); la rev. 3, che
+può montare il 130XE, non è disponibile qui. Il flusso è lo stesso nel kernel Altirra.
+
+**Circuito di reset (foglio 9).** `U19` (l'NE555 del 130XE, non il `U19` della scheda VERA) ha TR e THR uniti: è un trigger di Schmitt
+invertente. `C200` (0,1 µF) porta il nodo `R39` (56 kΩ da +5A) / `R40` (100 Ω verso il tasto RESET)
+al nodo TR/THR, che è a massa con `R200` (470 kΩ) e ha il clamp `CR6` (1N4148). Q (pin 3) è `RST`,
+totem-pole. Il nodo TR/THR salta a Vcc·R200/(R39+R200) ≈ 4,47 V e decade con τ = (R39+R200)·C200;
+`RST` torna alto sotto 1/3 di Vcc:
+
+| Evento | `RST` basso | Note |
+|---|---|---|
+| Accensione, `C200` = 0,1 µF | ≈ 52 ms | tempo ≈ 519 ms per ogni µF di capacità totale, tolleranza ±20% |
+| Tasto RESET | ≈ 52 ms **dal rilascio del tasto** | la pressione porta il nodo sotto zero (clamp `CR6`): niente reset; il rilascio lo porta in alto |
+
+**Cosa fa l'OS a ogni RESET** (`$FFFC` → `$C2AA`, stessa cosa per accensione e tasto):
+
+1. Ritardo di stabilizzazione di ≈ 100 ms (`LDX #$8C` + ciclo `DEY`/`DEX`; Altirra: "wait for everything to stabilize (0.1s)").
+2. Controllo della firma di warm start: `$033D-$033F` = `$5C,$93,$25`, flag cartuccia (`$D013` contro
+   `$03FA`) e `COLDST` (`$0244`) = 0. Tutto valido: `WARMST` (`$08`) = `$FF`, **warm start**. Altrimenti `WARMST` = 0, **cold start**.
+3. **Cold start**: test RAM da `$0008` a RAMTOP (≈ 37 cicli/byte, ≈ 1,0 s su 64 KB) e checksum della ROM (≈ 0,4 s). **Warm start**: saltati entrambi, la RAM utente resta.
+4. Percorso comune: init dispositivi (`$C535`) e **scansione PBI** (`JSR $E49B` → `$C90C`): per ogni bit di `$D1FF` da `$01` a `$80`
+   scrive `$D1FF`, controlla `$D803 = $80` e `$D80B = $91` e, se ci sono, `JSR $D819` (l'`INIT` della scheda); alla fine `$D1FF` = 0.
+5. `COLDST` vale `$FF` durante il cold start e torna a 0 alla fine del boot: un RESET premuto *durante* il boot ripete il cold start.
+
+**Quando parte la scansione PBI**
+
+| Caso | Dopo il rilascio di `RST` | Dall'accensione |
+|---|---|---|
+| Cold start all'accensione | 100 ms + ≈ 1,0 s (RAM) + ≈ 0,4 s (checksum) ≈ **1,5 s** | ≈ **1,55 s** |
+| Tasto RESET (warm start) | ≈ 100 ms + init | — |
+
+**Conseguenze per la scheda**
+
+1. All'accensione la scheda ha ≈ **1,5 s**, non i 52 ms del reset: ESP32-S3 e configurazione dell'FPGA devono servire la ROM `$D800-$DFFF` e riconoscere `$D1FF` entro quel tempo. **Da misurare** (per esempio con `esp_timer_get_time()` all'avvio del loop del bus): con meno di ≈ 1,2 s c'è margine e non serve alcuna modifica all'Atari.
+2. Il tasto RESET è un **warm start** e rifà la scansione: se la scheda è arrivata tardi, un RESET la fa vedere, e stato VERA e RAM restano (§5.7). Diventa cold start solo con `COLDST` ≠ 0 (RESET durante il boot), firma `PUPBT` persa (RAM sovrascritta) o cartuccia cambiata.
+3. **`~HALT` non serve a fermare il 6502**: va da ANTIC (pin 9) a SALLY (pin 35) e all'ECI, e nella fila di pull-up del foglio 2 (NMI, RNMI, IRQ, RDY, Ø2, EXTSEL) non c'è: lo pilota ANTIC in entrambi i sensi, un pilota della scheda farebbe contesa. `RDY` (collettore aperto con `R34`) non è sull'ECI.
+4. **ECI (J4, foglio 10)**: A0-A15, D0-D7, R/W, φ2, S4, S5, RD4, RD5, `CCTL`, `IRQ` (B'), `HALT` (C'), `EXTSEL` (1'), `RST` (2'), `D1XX` (3'), `MPD` (4'), `REF` (6'), AUDIO, +5 V, GND.
+5. **Se servisse più tempo** (misura sfavorevole), senza toccare `R200`: un condensatore in parallelo a `C200`. Non alzare `R200`: la corrente di polarizzazione di TR (0,5-2 µA) su 2,2 MΩ darebbe 1,1-4,4 V contro la soglia di 1,67 V. Film PET metallizzato, ≥ 16 V (63 V è lo standard), THT passo 5 mm; i condensatori non hanno una potenza nominale (1/4 W, 1/8 W valgono per le resistenze). Il tempo vale anche per il tasto RESET.
+
+| Obiettivo | Cx in parallelo | C totale | `RST` basso (±20%) | Candidato (DigiKey) |
+|---|---|---|---|---|
+| ~250 ms | 0,39 µF | 0,49 µF | ≈ 254 ms | TDK/EPCOS `B32529C0394J289` (±5%) |
+| ≥ 250 ms | 0,47 µF | 0,57 µF | ≈ 296 ms | KEMET `R82DC3470SH60J`; WIMA `MKS2C034701C00KC00` |
+| ~500 ms | 0,39 + 0,47 µF | 0,96 µF | ≈ 499 ms | i due precedenti in parallelo |
+| ≥ 500 ms | 1 µF | 1,1 µF | ≈ 571 ms | KEMET `R82DC4100AA60J` (±5%) o `R82DC4100CK60K` (±10%) |
+
+Se invece `C200` viene **sostituito** da 1 µF: ≈ 520 ms. I codici sono stati trovati in cataloghi
+DigiKey/RS; disponibilità e prezzi su Mouser e RS vanno controllati.
 
 ---
 
@@ -414,6 +475,10 @@ Il driver e i test già le seguono, ma valgono per qualunque programma futuro:
    (tempi) e i livelli sul bus.
 2. **Con l'Atari, scheda scollegata dal bus dati** (`U19` disabilitato): verificare che
    l'Atari parta normalmente e che GPIO 48 segua `RST` (basso durante il RESET).
+2b. **Tempi di avvio** (§3.1): con l'Atari acceso, misurare (oscilloscopio o analizzatore logico sui
+   canali +5 V, `RST` ECI pin 2, `D1XX`/`MPD`) l'istante in cui `RST` sale e quello in cui la scheda
+   serve la ROM `$D800` e vede le scritture `$D1FF` = `$80`, `$00` della scansione. Il firmware può
+   stampare `esp_timer_get_time()` all'avvio del loop del bus. Obiettivo: pronta ben prima di ≈ 1,5 s dall'accensione.
 3. **Con `U19` abilitato**: controllare con l'oscilloscopio che non ci sia contesa nelle letture
    di RAM/ROM (§2.1) e il margine di hold sulle scritture (§2.2).
 4. **Rilevamento**: dal DOS, `vera_detect()` (CTRL=`$7E`, `$D109`=`'V'`, `$D10A`=47) via
@@ -438,5 +503,10 @@ Il driver e i test già le seguono, ma valgono per qualunque programma futuro:
   accanto alla decodifica software dell'ESP32. Il foglio `addressdecoder.sch`, fuori dalla
   gerarchia, è stato tolto dal repository il 2026-11-02: si recupera dalla storia git
   (`git log --diff-filter=D -- addressdecoder.sch`).
-- Compatibilità ECI del 130XE: confermare che l'ECI porti `MPD`, `EXTSEL`, `IRQ` e `D1XX`, e che
-  l'OS XE esegua la scansione PBI (`$D1FF`, `$D803`, `$D80B`) come l'OS XL.
+- Compatibilità ECI del 130XE. **Parzialmente chiuso (2026-12-01):** lo schema della replica
+  "Pixel Perfect" mostra che l'ECI porta `MPD`, `EXTSEL`, `IRQ`, `D1XX`, `HALT`, `RST`, `CCTL` (§3.1);
+  la scansione PBI (`$D1FF`, `$D803`, `$D80B`, `JSR $D819`) è nella ROM XL/XE rev. 2. Restano da
+  confermare sul 130XE reale (o con la sua ROM rev. 3) che la scansione ci sia anche lì e che i
+  segnali dell'ECI siano quelli dello schema.
+- Tempo tra l'accensione e la ROM `$D800` servita dalla scheda, da confrontare con il ≈ 1,5 s
+  della scansione PBI (§3.1): non misurato. Decide se serve il condensatore su `C200`.
